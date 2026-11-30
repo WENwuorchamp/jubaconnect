@@ -1,0 +1,63 @@
+import React from 'react';
+import {
+  Building2,
+  Car,
+  HeartPulse,
+  UtensilsCrossed,
+  ShoppingBag,
+  Landmark,
+  GraduationCap,
+  Wrench,
+  Banknote,
+  Compass,
+  Music,
+  CalendarDays,
+  Briefcase,
+  TrendingUp,
+  Wifi,
+  ShieldAlert,
+  Zap,
+  Users,
+  Scale,
+  Dumbbell,
+  Sparkles,
+  Hammer,
+  CarFront,
+  Wheat,
+  HandHeart,
+  LayoutGrid,
+} from 'lucide-react';
+
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  Building2,
+  Car,
+  HeartPulse,
+  UtensilsCrossed,
+  ShoppingBag,
+  Landmark,
+  GraduationCap,
+  Wrench,
+  Banknote,
+  Compass,
+  Music,
+  CalendarDays,
+  Briefcase,
+  TrendingUp,
+  Wifi,
+  ShieldAlert,
+  Zap,
+  Users,
+  Scale,
+  Dumbbell,
+  Sparkles,
+  Hammer,
+  CarFront,
+  Wheat,
+  HandHeart,
+  LayoutGrid,
+};
+
+export function CategoryIcon({ name, className = 'h-5 w-5' }: { name: string; className?: string }) {
+  const Icon = ICON_MAP[name] || LayoutGrid;
+  return <Icon className={className} />;
+}

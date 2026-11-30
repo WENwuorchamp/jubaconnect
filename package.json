@@ -1,0 +1,27 @@
+{
+  "name": "jubaconnect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JubaConnect – All-in-One Smart City Platform for Juba, South Sudan",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "db:generate": "npm --prefix backend run prisma:generate",
+    "db:migrate": "npm --prefix backend run prisma:migrate",
+    "db:push": "npm --prefix backend run prisma:push",
+    "db:seed": "npm --prefix backend run prisma:seed",
+    "db:seed:prod": "npm --prefix backend run prisma:seed:prod",
+    "db:purge-demo": "npm --prefix backend run prisma:purge-demo",
+    "db:purge-demo:preview": "npm --prefix backend run prisma:purge-demo:preview",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}

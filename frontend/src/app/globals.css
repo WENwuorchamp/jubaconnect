@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --jc-canvas: #e7e2d8;
+    --jc-surface: #f4f1ea;
+    --jc-subtle: #ede8df;
+    --jc-border: #d5cec2;
+    --jc-ink: #142228;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--jc-canvas);
+  }
+
+  body {
+    background-color: var(--jc-canvas);
+    color: var(--jc-ink);
+    @apply antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: #faf7f2;
+    color: var(--jc-ink);
+  }
+}
+
+/* Soften harsh pure-white utility backgrounds across all pages into Warm Sandstone Ivory */
+@layer utilities {
+  .bg-white {
+    background-color: #f4f1ea !important;
+  }
+  .bg-white\/95 {
+    background-color: rgba(244, 241, 234, 0.96) !important;
+  }
+  .bg-slate-50 {
+    background-color: #e7e2d8 !important;
+  }
+  .bg-slate-100 {
+    background-color: #ded8cc !important;
+  }
+  .border-slate-200 {
+    border-color: #d5cec2 !important;
+  }
+  .border-slate-100 {
+    border-color: #e1dbd0 !important;
+  }
+}
+
+/* Custom subtle scrollbars for horizontal category strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

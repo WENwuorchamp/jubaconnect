@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: jubaconnect_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-jubaconnect}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jubaconnect_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-jubaconnect_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - jubaconnect_pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-postgis.sql:/docker-entrypoint-initdb.d/01-init-postgis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jubaconnect} -d ${POSTGRES_DB:-jubaconnect_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: jubaconnect_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - jubaconnect_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  jubaconnect_pgdata:
+  jubaconnect_redisdata:

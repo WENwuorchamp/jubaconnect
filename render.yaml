@@ -1,0 +1,68 @@
+# JubaConnect – Render Blueprint (Infrastructure as Code)
+# Deploy from GitHub -> Render Dashboard -> New -> Blueprint
+
+databases:
+  - name: jubaconnect-db
+    databaseName: jubaconnect_db
+    user: jubaconnect
+    plan: free
+
+services:
+  # 1. Backend Express + TypeScript + Prisma + Socket.IO API
+  - type: web
+    name: jubaconnect-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: JubaConnect
+      - key: DATABASE_URL
+        fromDatabase:
+          name: jubaconnect-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: FRONTEND_URL
+        sync: false # Set to your deployed Render/Vercel frontend HTTPS URL e.g. https://jubaconnect-web.onrender.com
+      - key: CORS_ORIGINS
+        sync: false # Set to your deployed frontend HTTPS URL e.g. https://jubaconnect-web.onrender.com
+      - key: MAPS_PROVIDER
+        value: openstreetmap
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: AI_PROVIDER
+        value: local_db
+      - key: PAYMENT_PROVIDERS_ENABLED
+        value: CASH,BANK_TRANSFER
+
+  # 2. Frontend Next.js 14 Web Application
+  - type: web
+    name: jubaconnect-web
+    runtime: node
+    rootDir: frontend
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false # Set to https://jubaconnect-api.onrender.com/api/v1
+      - key: NEXT_PUBLIC_APP_NAME
+        value: JubaConnect
+      - key: NEXT_PUBLIC_DEFAULT_CITY
+        value: Juba, South Sudan
+      - key: NEXT_PUBLIC_SHOW_DEMO_HELPERS
+        value: "false"

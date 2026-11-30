@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "JubaConnect",
+    "slug": "jubaconnect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.jubaconnect.smartcity",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F4C5C"
+      }
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.jubaconnect.smartcity"
+    },
+    "extra": {
+      "apiUrl": "http://10.0.2.2:4000/api/v1"
+    }
+  }
+}
