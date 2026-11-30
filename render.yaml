@@ -36,8 +36,24 @@ services:
         value: 7d
       - key: FRONTEND_URL
         sync: false # Set to your deployed Render/Vercel frontend HTTPS URL e.g. https://jubaconnect-web.onrender.com
+      - key: BACKEND_PUBLIC_URL
+        sync: false # Set to https://jubaconnect-api.onrender.com
       - key: CORS_ORIGINS
         sync: false # Set to your deployed frontend HTTPS URL e.g. https://jubaconnect-web.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: MAPS_PROVIDER
         value: openstreetmap
       - key: STORAGE_PROVIDER

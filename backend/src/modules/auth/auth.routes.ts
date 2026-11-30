@@ -1,10 +1,13 @@
 import { Router, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env';
 import { authenticate, AuthenticatedRequest } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { authRateLimiter } from '../../middleware/rateLimit';
 import {
   forgotPasswordSchema,
   loginSchema,
+  publicRegisterRoles,
   refreshSchema,
   registerSchema,
   resetPasswordSchema,
@@ -12,6 +15,7 @@ import {
   verifyEmailSchema,
 } from './auth.schema';
 import {
+  authenticateWithGoogle,
   confirmPasswordReset,
   getCurrentUser,
   loginUser,
@@ -160,3 +164,138 @@ authRouter.post(
     }
   }
 );
+
+/**
+ * GET /api/v1/auth/google/status
+ * Reports whether Google OAuth 2.0 credentials are configured on the server.
+ */
+authRouter.get('/google/status', (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      enabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    },
+  });
+});
+
+/**
+ * GET /api/v1/auth/google
+ * Starts the Google OAuth 2.0 login/registration flow.
+ */
+authRouter.get('/google', (req, res) => {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return res.redirect(
+      `${env.FRONTEND_URL}/auth/login?error=${encodeURIComponent(
+        'Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to backend/.env.'
+      )}`
+    );
+  }
+
+  const requestedRole = typeof req.query.role === 'string' ? req.query.role : 'RESIDENT';
+  const safeRole = (publicRegisterRoles as readonly string[]).includes(requestedRole)
+    ? requestedRole
+    : 'RESIDENT';
+
+  const stateToken = jwt.sign({ role: safeRole }, env.JWT_ACCESS_SECRET, { expiresIn: '10m' });
+  const redirectUri = `${env.BACKEND_PUBLIC_URL}/api/v1/auth/google/callback`;
+
+  const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  googleAuthUrl.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
+  googleAuthUrl.searchParams.set('redirect_uri', redirectUri);
+  googleAuthUrl.searchParams.set('response_type', 'code');
+  googleAuthUrl.searchParams.set('scope', 'openid email profile');
+  googleAuthUrl.searchParams.set('state', stateToken);
+  googleAuthUrl.searchParams.set('prompt', 'select_account');
+
+  return res.redirect(googleAuthUrl.toString());
+});
+
+/**
+ * GET /api/v1/auth/google/callback
+ * Exchanges Google authorization code for verified userinfo and issues JubaConnect JWTs.
+ */
+authRouter.get('/google/callback', async (req: AuthenticatedRequest, res: Response) => {
+  const redirectError = (msg: string) =>
+    res.redirect(`${env.FRONTEND_URL}/auth/login?error=${encodeURIComponent(msg)}`);
+
+  try {
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+      return redirectError('Google Sign-In is not configured on the server.');
+    }
+
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    if (!code || !state) {
+      return redirectError('Google sign-in was cancelled or incomplete.');
+    }
+
+    const decodedState = jwt.verify(state, env.JWT_ACCESS_SECRET) as {
+      role?: 'RESIDENT' | 'VISITOR' | 'BUSINESS_OWNER' | 'SERVICE_PROVIDER';
+    };
+    const safeRole = decodedState.role || 'RESIDENT';
+    const redirectUri = `${env.BACKEND_PUBLIC_URL}/api/v1/auth/google/callback`;
+
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }),
+    });
+
+    if (!tokenResponse.ok) {
+      return redirectError('Could not verify authorization code with Google.');
+    }
+
+    const tokenJson = (await tokenResponse.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      return redirectError('Missing Google access token.');
+    }
+
+    const profileResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    });
+
+    if (!profileResponse.ok) {
+      return redirectError('Could not fetch Google profile details.');
+    }
+
+    const googleProfile = (await profileResponse.json()) as {
+      email?: string;
+      email_verified?: boolean;
+      given_name?: string;
+      family_name?: string;
+      picture?: string;
+    };
+
+    if (!googleProfile.email || googleProfile.email_verified === false) {
+      return redirectError('Your Google account must have a verified email address.');
+    }
+
+    const result = await authenticateWithGoogle(
+      {
+        email: googleProfile.email,
+        firstName: googleProfile.given_name || 'JubaConnect',
+        lastName: googleProfile.family_name || 'User',
+        avatarUrl: googleProfile.picture,
+      },
+      safeRole,
+      { ipAddress: req.ip, userAgent: req.get('user-agent') }
+    );
+
+    // Pass tokens via URL hash fragment (never sent to server logs or Referer headers)
+    const hash = new URLSearchParams({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    }).toString();
+
+    return res.redirect(`${env.FRONTEND_URL}/auth/google/callback#${hash}`);
+  } catch (error) {
+    console.error('[GoogleOAuthError]', error);
+    return redirectError('Google authentication failed. Please try again.');
+  }
+});

@@ -16,6 +16,7 @@ import {
   verifyRefreshToken,
 } from '../../utils/jwt';
 import { logAuditEvent } from '../../utils/audit';
+import { sendEmail } from '../../utils/mailer';
 
 interface RequestContext {
   ipAddress?: string;
@@ -190,9 +191,11 @@ export async function registerUser(
     },
   });
 
-  if (env.NODE_ENV !== 'production') {
-    console.info(`[JubaConnect Email Fallback] Verification token for ${user.email}: ${rawVerificationToken}`);
-  }
+  await sendEmail({
+    to: user.email,
+    subject: 'Verify your JubaConnect account',
+    text: `Welcome to JubaConnect, ${input.firstName}!\n\nYour email verification token is:\n${rawVerificationToken}\n\nThis token expires in 24 hours.`,
+  });
 
   const tokens = await issueTokenPair(
     user.id,
@@ -420,9 +423,11 @@ export async function requestPasswordReset(email: string, ctx: RequestContext) {
     userAgent: ctx.userAgent,
   });
 
-  if (env.NODE_ENV !== 'production') {
-    console.info(`[JubaConnect Email Fallback] Password reset token for ${email}: ${rawToken}`);
-  }
+  await sendEmail({
+    to: email,
+    subject: 'JubaConnect Password Reset Code',
+    text: `You requested a password reset on JubaConnect.\n\nUse this reset token within 1 hour:\n${rawToken}\n\nOpen ${env.FRONTEND_URL}/auth/forgot-password to complete your reset.`,
+  });
 
   return {
     message: 'If an account matches this email, password reset instructions have been issued.',
@@ -487,4 +492,94 @@ export async function verifyEmailToken(token: string) {
   ]);
 
   return { message: 'Email verified successfully.' };
+}
+
+export async function authenticateWithGoogle(
+  googleUser: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    avatarUrl?: string;
+  },
+  requestedRole: 'RESIDENT' | 'VISITOR' | 'BUSINESS_OWNER' | 'SERVICE_PROVIDER',
+  ctx: RequestContext
+) {
+  const normalizedEmail = googleUser.email.trim().toLowerCase();
+  let user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    include: { roles: true, profile: true },
+  });
+
+  if (user && (user.status === 'SUSPENDED' || user.status === 'DEACTIVATED')) {
+    throw UnauthorizedError('This account is suspended or deactivated.');
+  }
+
+  if (!user) {
+    const roleEnum = requestedRole as RoleType;
+    const randomPasswordHash = await bcrypt.hash(generateRandomToken(24), SALT_ROUNDS);
+
+    user = await prisma.user.create({
+      data: {
+        email: normalizedEmail,
+        passwordHash: randomPasswordHash,
+        primaryRole: roleEnum,
+        emailVerified: true,
+        emailVerifiedAt: new Date(),
+        lastLoginAt: new Date(),
+        roles: { create: [{ role: roleEnum }] },
+        profile: {
+          create: {
+            firstName: googleUser.firstName || 'JubaConnect',
+            lastName: googleUser.lastName || 'User',
+            displayName: `${googleUser.firstName || 'JubaConnect'} ${googleUser.lastName || 'User'}`.trim(),
+            avatarUrl: googleUser.avatarUrl,
+            isVisitor: roleEnum === 'VISITOR',
+          },
+        },
+      },
+      include: { roles: true, profile: true },
+    });
+
+    if (roleEnum === 'SERVICE_PROVIDER') {
+      await prisma.serviceProvider.create({
+        data: {
+          userId: user.id,
+          profession: 'General Technician',
+          bio: `${googleUser.firstName} – Independent service provider on JubaConnect.`,
+          serviceAreas: ['Juba'],
+        },
+      });
+    }
+  } else {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        emailVerifiedAt: user.emailVerifiedAt || new Date(),
+        lastLoginAt: new Date(),
+      },
+    });
+  }
+
+  const tokens = await issueTokenPair(
+    user.id,
+    user.email,
+    user.primaryRole,
+    user.roles.map((r) => r.role),
+    ctx
+  );
+
+  await logAuditEvent({
+    actorUserId: user.id,
+    action: 'AUTH_GOOGLE_LOGIN',
+    entityType: 'User',
+    entityId: user.id,
+    ipAddress: ctx.ipAddress,
+    userAgent: ctx.userAgent,
+  });
+
+  return {
+    user: sanitizeUser(user),
+    ...tokens,
+  };
 }
