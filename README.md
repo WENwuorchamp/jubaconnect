@@ -131,3 +131,4 @@ All seeded accounts use the password: **`JubaConnect123!`**
 - **Demo Data Transparency:** All sample businesses, services, events, and announcements are flagged `isDemo: true` and displayed with a `DEMO` badge so fictitious entities are never mistaken for real Juba businesses.
 - **No Fabricated Coordinates:** Sample `ServiceLocation` records set `isCoordinatesVerified: false` until verified by providers or administrators.
 - **Admin-Verified Emergency Contacts:** Seeded emergency templates leave phone numbers `null` with `PENDING` status until real hotlines are verified by authorized administrators.
+# JubaConnect-Full-Stack-Smart-City-Platform-
