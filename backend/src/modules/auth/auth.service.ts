@@ -551,13 +551,21 @@ export async function authenticateWithGoogle(
       });
     }
   } else {
-    await prisma.user.update({
+    user = await prisma.user.update({
       where: { id: user.id },
       data: {
         emailVerified: true,
         emailVerifiedAt: user.emailVerifiedAt || new Date(),
         lastLoginAt: new Date(),
+        ...(googleUser.avatarUrl && !user.profile?.avatarUrl && user.profile
+          ? {
+              profile: {
+                update: { avatarUrl: googleUser.avatarUrl },
+              },
+            }
+          : {}),
       },
+      include: { roles: true, profile: true },
     });
   }
 

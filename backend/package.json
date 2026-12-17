@@ -14,6 +14,7 @@
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:seed:prod": "tsx prisma/seed-production.ts",
+    "admin:setup": "tsx prisma/create-admin.ts",
     "prisma:purge-demo": "tsx prisma/purge-demo.ts --confirm",
     "prisma:purge-demo:preview": "tsx prisma/purge-demo.ts",
     "prisma:studio": "prisma studio",

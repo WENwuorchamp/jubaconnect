@@ -32,6 +32,8 @@ export function Footer() {
             <h3 className="text-sm font-semibold uppercase tracking-wider text-white">Platform</h3>
             <ul className="mt-3 space-y-2 text-sm">
               <li><Link href="/explore" className="hover:text-white">Explore All 25 Categories</Link></li>
+              <li><Link href="/visitor" className="hover:text-white">Visitor &amp; Tourist Guide</Link></li>
+              <li><Link href="/healthcare" className="hover:text-white">Healthcare &amp; Hospitals</Link></li>
               <li><Link href="/map" className="hover:text-white">Interactive Juba Map</Link></li>
               <li><Link href="/transport" className="hover:text-white">Transportation &amp; Airport</Link></li>
               <li><Link href="/accommodation" className="hover:text-white">Accommodation &amp; Real Estate</Link></li>
@@ -55,6 +57,7 @@ export function Footer() {
               <li><Link href="/messages" className="hover:text-white">Inbox, Messages &amp; Receipts</Link></li>
               <li><Link href="/provider" className="hover:text-white">Provider &amp; Business Studio</Link></li>
               <li><Link href="/assistant" className="hover:text-white">Juba AI Assistant</Link></li>
+              <li><Link href="/admin/login" className="font-semibold text-savanna-400 hover:text-savanna-100">Admin Portal Login</Link></li>
             </ul>
           </div>
         </div>

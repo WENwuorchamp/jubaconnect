@@ -12,7 +12,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<AuthUser>;
   register: (payload: Record<string, unknown>) => Promise<{ user: AuthUser; devEmailVerificationToken?: string }>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -32,19 +32,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     const { accessToken } = getStoredTokens();
     if (!accessToken) {
       setUser(null);
       setLoading(false);
-      return;
+      return null;
     }
     try {
       const me = await apiFetch<AuthUser>('/auth/me');
       setUser(me);
+      return me;
     } catch {
       clearStoredTokens();
       setUser(null);
+      return null;
     } finally {
       setLoading(false);
     }

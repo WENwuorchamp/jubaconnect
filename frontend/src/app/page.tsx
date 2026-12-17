@@ -466,7 +466,7 @@ export default function HomePage() {
                     Latest Juba City Announcements
                   </h2>
                 </div>
-                <Badge variant="demo">Demo Notices</Badge>
+                {data.announcements.some((a) => a.isDemo) && <Badge variant="demo">Demo Notices</Badge>}
               </div>
               <div className="mt-4 divide-y divide-slate-100">
                 {data.announcements.map((item) => (
@@ -541,9 +541,15 @@ export default function HomePage() {
                   : 'Popular Services in Juba'}
               </h2>
               <p className="mt-1 font-sans text-sm text-nile-200">
-                Sample listings clearly tagged as{' '}
-                <span className="font-semibold text-savanna-400">DEMO DATA</span> for local
-                development &amp; verification.
+                {data?.popularServices.some((s) => s.isDemo) ? (
+                  <>
+                    Sample listings clearly tagged as{' '}
+                    <span className="font-semibold text-savanna-400">DEMO DATA</span> for local
+                    development &amp; verification.
+                  </>
+                ) : (
+                  'Discover trusted businesses, accommodations, transport, and local providers across Juba.'
+                )}
               </p>
             </div>
             <Link href="/explore">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -12,21 +12,23 @@ import {
   LogOut,
   Compass,
   Sparkles,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { API_BASE_URL, apiFetch, getStoredTokens } from '@/lib/api';
 import { SupportedLanguage } from '@/types';
 import { cn } from '@/lib/cn';
 
 const DESKTOP_LINKS = [
   { href: '/', label: 'Home' },
   { href: '/explore', label: 'Explore' },
+  { href: '/visitor', label: 'Visitor' },
+  { href: '/healthcare', label: 'Health' },
   { href: '/map', label: 'Map' },
   { href: '/transport', label: 'Transport' },
   { href: '/accommodation', label: 'Stay' },
   { href: '/marketplace', label: 'Shop' },
   { href: '/food', label: 'Food' },
-  { href: '/events', label: 'Events' },
-  { href: '/jobs', label: 'Jobs' },
   { href: '/assistant', label: 'AI' },
 ];
 
@@ -34,6 +36,33 @@ export function Navbar() {
   const pathname = usePathname();
   const { user, language, setLanguage, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      return;
+    }
+
+    const fetchCount = () => {
+      apiFetch<{ unreadCount: number }>('/communications/notifications')
+        .then((res) => setUnreadCount(res.unreadCount || 0))
+        .catch(() => {});
+    };
+    fetchCount();
+
+    const { accessToken } = getStoredTokens();
+    if (!accessToken || typeof EventSource === 'undefined') return;
+
+    const stream = new EventSource(
+      `${API_BASE_URL}/communications/stream?token=${encodeURIComponent(accessToken)}`
+    );
+    stream.addEventListener('notification:new', fetchCount);
+    stream.addEventListener('message:new', fetchCount);
+    stream.addEventListener('booking:update', fetchCount);
+
+    return () => stream.close();
+  }, [user]);
 
   return (
     <header className="sticky top-0 z-40 border-b border-nile-800 bg-nile-900/95 text-juba-surface shadow-md backdrop-blur-md">
@@ -122,9 +151,16 @@ export function Navbar() {
               </Link>
               <Link
                 href="/messages"
-                className="rounded-xl px-2.5 py-2 text-xs font-semibold text-nile-100 hover:bg-nile-800 hover:text-white"
+                className="relative inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-semibold text-nile-100 hover:bg-nile-800 hover:text-white"
+                title="Live Notifications & Inbox"
               >
-                Inbox
+                <Bell className="h-4 w-4 text-savanna-400" />
+                <span>Inbox</span>
+                {unreadCount > 0 && (
+                  <span className="ml-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emergency-600 px-1 text-[10px] font-bold text-white">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
               </Link>
               <Link
                 href="/dashboard"

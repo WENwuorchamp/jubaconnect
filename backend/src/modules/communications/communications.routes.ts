@@ -1,13 +1,50 @@
-import { Router, Response, NextFunction } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { NotificationType } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { authenticate, AuthenticatedRequest } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { BadRequestError, NotFoundError } from '../../utils/errors';
-import { emitUserNotification } from '../../sockets';
+import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors';
+import { emitUserNotification, registerSseClient } from '../../sockets';
+import { verifyAccessToken } from '../../utils/jwt';
 
 export const communicationsRouter = Router();
+
+/**
+ * GET /api/v1/communications/stream?token=<JWT>
+ * Native Server-Sent Events (SSE) real-time push stream for browser notifications & live chat.
+ */
+communicationsRouter.get('/stream', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const header = req.headers.authorization;
+    const rawToken =
+      (header?.startsWith('Bearer ') ? header.slice(7).trim() : '') ||
+      (typeof req.query.token === 'string' ? req.query.token.trim() : '');
+
+    if (!rawToken) return next(UnauthorizedError('Access token required for live stream'));
+
+    const payload = verifyAccessToken(rawToken);
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ userId: payload.sub })}\n\n`);
+    registerSseClient(payload.sub, res);
+
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+      }
+    }, 25000);
+
+    res.on('close', () => clearInterval(keepAlive));
+  } catch {
+    return next(UnauthorizedError('Invalid or expired access token'));
+  }
+});
 
 communicationsRouter.use(authenticate);
 

@@ -3,7 +3,46 @@ import path from 'path';
 import crypto from 'crypto';
 import express, { Router, Response, NextFunction } from 'express';
 import { authenticate, AuthenticatedRequest } from '../../middleware/auth';
+import { env } from '../../config/env';
 import { BadRequestError } from '../../utils/errors';
+
+async function uploadToCloudinaryIfConfigured(
+  fileBuffer: Buffer,
+  mimeType: string
+): Promise<{ url: string; publicId: string } | null> {
+  const cloudinaryUrl = env.CLOUDINARY_URL?.trim();
+  if (!cloudinaryUrl || !cloudinaryUrl.startsWith('cloudinary://')) return null;
+
+  try {
+    const parsed = new URL(cloudinaryUrl);
+    const apiKey = decodeURIComponent(parsed.username);
+    const apiSecret = decodeURIComponent(parsed.password);
+    const cloudName = parsed.hostname;
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'jubaconnect';
+
+    const toSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+    const signature = crypto.createHash('sha1').update(toSign).digest('hex');
+
+    const form = new FormData();
+    form.append('file', `data:${mimeType};base64,${fileBuffer.toString('base64')}`);
+    form.append('api_key', apiKey);
+    form.append('timestamp', String(timestamp));
+    form.append('folder', folder);
+    form.append('signature', signature);
+
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { secure_url?: string; public_id?: string };
+    if (!json.secure_url) return null;
+    return { url: json.secure_url, publicId: json.public_id || '' };
+  } catch {
+    return null;
+  }
+}
 
 export const uploadsRouter = Router();
 
@@ -111,6 +150,22 @@ uploadsRouter.post(
         return next(BadRequestError('File content does not match the declared file type'));
       }
 
+      const cloudResult = await uploadToCloudinaryIfConfigured(parsed.data, parsed.mimeType);
+      if (cloudResult) {
+        return res.status(201).json({
+          success: true,
+          data: {
+            storage: 'cloudinary',
+            filename: cloudResult.publicId || parsed.originalName,
+            originalName: parsed.originalName,
+            mimeType: parsed.mimeType,
+            size: parsed.data.length,
+            url: cloudResult.url,
+            relativeUrl: cloudResult.url,
+          },
+        });
+      }
+
       const safeFilename = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`;
       await fs.promises.writeFile(path.join(UPLOAD_DIR, safeFilename), parsed.data);
 
@@ -118,6 +173,7 @@ uploadsRouter.post(
       return res.status(201).json({
         success: true,
         data: {
+          storage: 'local',
           filename: safeFilename,
           originalName: parsed.originalName,
           mimeType: parsed.mimeType,

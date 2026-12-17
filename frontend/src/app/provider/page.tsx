@@ -18,6 +18,7 @@ import { apiFetch } from '@/lib/api';
 import { Neighbourhood, ServiceCategory } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ProviderStaffAndReviews } from '@/components/provider/ProviderStaffAndReviews';
 
 interface WorkspaceBusiness {
   id: string;
@@ -122,6 +123,25 @@ export default function ProviderStudioPage() {
   const [jobTitle, setJobTitle] = useState('');
   const [jobDesc, setJobDesc] = useState('');
   const [jobType, setJobType] = useState('FULL_TIME');
+
+  // Add Hotel / Apartment Property Form
+  const [propTitle, setPropTitle] = useState('');
+  const [propType, setPropType] = useState('HOTEL_ROOM');
+  const [propUnit, setPropUnit] = useState('Standard Room');
+  const [propPrice, setPropPrice] = useState('');
+  const [propAddress, setPropAddress] = useState('');
+
+  // Add Restaurant Menu Dish Form
+  const [dishName, setDishName] = useState('');
+  const [dishCat, setDishCat] = useState('Mains');
+  const [dishPrice, setDishPrice] = useState('');
+
+  // Register Driver & Vehicle Form
+  const [drvLicense, setDrvLicense] = useState('');
+  const [drvType, setDrvType] = useState('AIRPORT_TRANSFER');
+  const [drvMake, setDrvMake] = useState('');
+  const [drvModel, setDrvModel] = useState('');
+  const [drvPlate, setDrvPlate] = useState('');
 
   // Verification Form
   const [verEntityType, setVerEntityType] = useState<'BUSINESS' | 'SERVICE_PROVIDER'>('BUSINESS');
@@ -247,6 +267,78 @@ export default function ProviderStudioPage() {
       setFeedback('Real job opening published to Juba Jobs Portal!');
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Failed to publish job');
+    }
+  };
+
+  const handleCreateProperty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!svcBusinessId) return;
+    setFeedback(null);
+    try {
+      await apiFetch('/providers/properties', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessId: svcBusinessId,
+          title: propTitle,
+          listingType: propType,
+          description: `${propTitle} located at ${propAddress}, Juba.`,
+          address: propAddress,
+          unitName: propUnit,
+          pricePerPeriod: Number(propPrice),
+          periodUnit: propType === 'HOTEL_ROOM' ? 'night' : 'month',
+          currency: 'USD',
+        }),
+      });
+      setPropTitle('');
+      setPropPrice('');
+      setPropAddress('');
+      setFeedback('Real accommodation listing published to /accommodation!');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Failed to publish property');
+    }
+  };
+
+  const handleCreateDish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!svcBusinessId) return;
+    setFeedback(null);
+    try {
+      await apiFetch('/providers/restaurants/menu-item', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessId: svcBusinessId,
+          dishName,
+          dishCategory: dishCat,
+          dishPrice: Number(dishPrice),
+          currency: 'SSP',
+        }),
+      });
+      setDishName('');
+      setDishPrice('');
+      setFeedback('Real menu dish published to /food!');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Failed to publish dish');
+    }
+  };
+
+  const handleRegisterDriver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      await apiFetch('/providers/driver-vehicle', {
+        method: 'POST',
+        body: JSON.stringify({
+          licenseNumber: drvLicense,
+          transportType: drvType,
+          make: drvMake,
+          model: drvModel,
+          plateNumber: drvPlate,
+        }),
+      });
+      setDrvPlate('');
+      setFeedback('Real driver & vehicle published to /transport!');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Failed to register vehicle');
     }
   };
 
@@ -873,7 +965,159 @@ export default function ProviderStudioPage() {
             <Button type="submit" size="sm">Publish Job</Button>
           </form>
         )}
+
+        {/* List Real Hotel / Apartment / Office */}
+        {workspace && workspace.businesses.length > 0 && (
+          <form
+            onSubmit={handleCreateProperty}
+            className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <h2 className="text-lg font-extrabold text-slate-900">
+              List Real Hotel / Apartment (/accommodation)
+            </h2>
+            <input
+              required
+              value={propTitle}
+              onChange={(e) => setPropTitle(e.target.value)}
+              placeholder="Property Name (e.g., Nile Plaza Hotel)"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={propType}
+                onChange={(e) => setPropType(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="HOTEL_ROOM">Hotel Room</option>
+                <option value="APARTMENT_RENT">Apartment Rental</option>
+                <option value="HOUSE_RENT">House Rental</option>
+                <option value="OFFICE_RENT">Office Space</option>
+              </select>
+              <input
+                required
+                value={propUnit}
+                onChange={(e) => setPropUnit(e.target.value)}
+                placeholder="Room / Unit Name"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                required
+                value={propAddress}
+                onChange={(e) => setPropAddress(e.target.value)}
+                placeholder="Juba Street / Area"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                required
+                type="number"
+                value={propPrice}
+                onChange={(e) => setPropPrice(e.target.value)}
+                placeholder="Price (USD)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <Button type="submit" size="sm">Publish Property</Button>
+          </form>
+        )}
+
+        {/* Add Real Restaurant Menu Dish */}
+        {workspace && workspace.businesses.length > 0 && (
+          <form
+            onSubmit={handleCreateDish}
+            className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Add Real Restaurant Dish (/food)
+            </h2>
+            <input
+              required
+              value={dishName}
+              onChange={(e) => setDishName(e.target.value)}
+              placeholder="Dish Name (e.g., Grilled Tilapia & Kisra)"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                required
+                value={dishCat}
+                onChange={(e) => setDishCat(e.target.value)}
+                placeholder="Menu Section (Mains/Drinks)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                required
+                type="number"
+                value={dishPrice}
+                onChange={(e) => setDishPrice(e.target.value)}
+                placeholder="Price (SSP)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <Button type="submit" size="sm">Publish Dish</Button>
+          </form>
+        )}
+
+        {/* Register Real Driver & Vehicle */}
+        <form
+          onSubmit={handleRegisterDriver}
+          className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <h2 className="text-lg font-extrabold text-slate-900">
+            Register Real Driver &amp; Vehicle (/transport)
+          </h2>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              required
+              value={drvLicense}
+              onChange={(e) => setDrvLicense(e.target.value)}
+              placeholder="Driver License #"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <select
+              value={drvType}
+              onChange={(e) => setDrvType(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="AIRPORT_TRANSFER">Airport Transfer</option>
+              <option value="TAXI">City Taxi</option>
+              <option value="CAR_RENTAL">Car Rental</option>
+              <option value="MOTORCYCLE">Motorcycle</option>
+              <option value="TOWING">Vehicle Towing</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              required
+              value={drvMake}
+              onChange={(e) => setDrvMake(e.target.value)}
+              placeholder="Make (Toyota)"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              required
+              value={drvModel}
+              onChange={(e) => setDrvModel(e.target.value)}
+              placeholder="Model (Prado)"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              required
+              value={drvPlate}
+              onChange={(e) => setDrvPlate(e.target.value)}
+              placeholder="Plate Number"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <Button type="submit" size="sm">Register Vehicle</Button>
+        </form>
       </div>
+
+      {/* Business Sales Analytics, Staff Accounts & Review Replies */}
+      <ProviderStaffAndReviews
+        businesses={(workspace?.businesses || []).map((b) => ({ id: b.id, name: b.name }))}
+      />
     </div>
   );
 }

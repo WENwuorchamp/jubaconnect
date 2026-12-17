@@ -33,3 +33,6 @@ coverage/
 
 # Uploads (local dev fallback)
 backend/uploads/
+
+# Separate SmartWiFi project folder (keep JubaConnect repo clean)
+smartwifi/

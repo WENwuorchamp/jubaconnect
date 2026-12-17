@@ -106,29 +106,89 @@ aiRouter.post(
       const totalFound =
         services.length + events.length + jobs.length + institutions.length + emergency.length;
 
+      let usedProvider: string = env.AI_PROVIDER;
       let reply = '';
-      if (totalFound === 0) {
-        reply =
-          language === 'ar'
-            ? `لم أجد نتائج مطابقة لـ "${rawMessage}" في قاعدة بيانات جوبا كونكت حالياً. يرجى تصفح الدليل الكامل أو تجربة كلمات مثل مستشفى، فندق، تاكسي، أو مطعم.`
-            : language === 'juba_ar'
-            ? `Ma ligo haga bitashbih "${rawMessage}" fi JubaConnect hassa. Fattish fi kulu khidma aw jarib kalima tani zai hotel, taxi, aw hospital.`
-            : `I did not find verified records matching "${rawMessage}" in the JubaConnect database yet. Try exploring all 25 categories or searching keywords like "hospital", "hotel", "taxi", "restaurant", or "plumber".`;
-      } else {
-        const parts: string[] = [];
-        if (services.length > 0) parts.push(`${services.length} service(s)`);
-        if (events.length > 0) parts.push(`${events.length} event(s)`);
-        if (jobs.length > 0) parts.push(`${jobs.length} job(s)`);
-        if (institutions.length > 0) parts.push(`${institutions.length} civic office(s)`);
-        if (emergency.length > 0) parts.push(`${emergency.length} emergency directory entry/entries`);
 
-        reply = `Based strictly on JubaConnect's live PostgreSQL database, I found ${parts.join(', ')} matching "${rawMessage}". Click any result below to view verified details or book directly.`;
+      // Optional Gemini RAG synthesis (grounded strictly in PostgreSQL records returned above)
+      if (env.AI_PROVIDER === 'gemini' && env.AI_API_KEY && env.NODE_ENV !== 'test') {
+        try {
+          const model = env.AI_MODEL || 'gemini-2.0-flash';
+          const contextSnapshot = JSON.stringify({
+            services: services.map((s) => ({
+              title: s.title,
+              category: s.category.name,
+              business: s.business?.name,
+              neighbourhood: s.location?.neighbourhood?.name,
+              price: s.priceAmount,
+              currency: s.currency,
+              isDemo: s.isDemo,
+            })),
+            events: events.map((e) => ({ title: e.title, venue: e.venueName, startAt: e.startAt })),
+            jobs: jobs.map((j) => ({ title: j.title, business: j.business.name })),
+            institutions: institutions.map((i) => ({ name: i.name, address: i.verifiedAddress })),
+            emergency: emergency.map((em) => ({
+              serviceName: em.serviceName,
+              phone: em.verificationStatus === 'VERIFIED' ? em.phoneNumber : 'Pending Admin Verification',
+            })),
+          });
+
+          const geminiRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.AI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [
+                      {
+                        text: `You are JubaConnect Smart City Assistant for Juba, South Sudan. Answer in language "${language}" concisely (max 3 sentences). STRICT RULE: Use ONLY the verified database records below. NEVER invent businesses, prices, coordinates, or emergency phone numbers. If records are empty, say so clearly.\n\nUser Question: ${rawMessage}\nDatabase Records: ${contextSnapshot}`,
+                      },
+                    ],
+                  },
+                ],
+              }),
+            }
+          );
+
+          if (geminiRes.ok) {
+            const gJson = (await geminiRes.json()) as {
+              candidates?: { content?: { parts?: { text?: string }[] } }[];
+            };
+            const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (text) reply = text;
+          }
+        } catch {
+          usedProvider = 'local_db';
+        }
+      }
+
+      if (!reply) {
+        usedProvider = 'local_db';
+        if (totalFound === 0) {
+          reply =
+            language === 'ar'
+              ? `لم أجد نتائج مطابقة لـ "${rawMessage}" في قاعدة بيانات جوبا كونكت حالياً. يرجى تصفح الدليل الكامل أو تجربة كلمات مثل مستشفى، فندق، تاكسي، أو مطعم.`
+              : language === 'juba_ar'
+              ? `Ma ligo haga bitashbih "${rawMessage}" fi JubaConnect hassa. Fattish fi kulu khidma aw jarib kalima tani zai hotel, taxi, aw hospital.`
+              : `I did not find verified records matching "${rawMessage}" in the JubaConnect database yet. Try exploring all 25 categories or searching keywords like "hospital", "hotel", "taxi", "restaurant", or "plumber".`;
+        } else {
+          const parts: string[] = [];
+          if (services.length > 0) parts.push(`${services.length} service(s)`);
+          if (events.length > 0) parts.push(`${events.length} event(s)`);
+          if (jobs.length > 0) parts.push(`${jobs.length} job(s)`);
+          if (institutions.length > 0) parts.push(`${institutions.length} civic office(s)`);
+          if (emergency.length > 0) parts.push(`${emergency.length} emergency directory entry/entries`);
+
+          reply = `Based strictly on JubaConnect's live PostgreSQL database, I found ${parts.join(', ')} matching "${rawMessage}". Click any result below to view verified details or book directly.`;
+        }
       }
 
       res.json({
         success: true,
         data: {
-          provider: env.AI_PROVIDER,
+          provider: usedProvider,
           groundedInDatabase: true,
           reply,
           matches: {

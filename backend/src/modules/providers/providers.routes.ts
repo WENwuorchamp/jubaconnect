@@ -1,5 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { CurrencyCode, RoleType, VerificationEntityType, VerificationStatus } from '@prisma/client';
+import {
+  CurrencyCode,
+  PropertyListingType,
+  RoleType,
+  TransportType,
+  VerificationEntityType,
+  VerificationStatus,
+} from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { authenticate, authorize, AuthenticatedRequest } from '../../middleware/auth';
@@ -506,6 +513,371 @@ providersRouter.post(
       });
 
       res.status(201).json({ success: true, data: verification });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const createPropertySchema = z.object({
+  body: z.object({
+    businessId: z.string().uuid(),
+    neighbourhoodId: z.string().uuid().optional(),
+    title: z.string().trim().min(3).max(160),
+    listingType: z.nativeEnum(PropertyListingType),
+    description: z.string().trim().min(10).max(2000),
+    address: z.string().trim().min(3).max(200),
+    unitName: z.string().trim().min(2).max(100),
+    pricePerPeriod: z.coerce.number().positive(),
+    periodUnit: z.enum(['night', 'month', 'year', 'sale']).default('night'),
+    currency: z.nativeEnum(CurrencyCode).default(CurrencyCode.USD),
+    maxGuests: z.coerce.number().int().min(1).max(20).default(2),
+    amenities: z.array(z.string().trim()).default([]),
+  }),
+});
+
+/**
+ * POST /api/v1/providers/properties
+ * Real hotels, apartments, house rentals, and offices published directly to /accommodation.
+ */
+providersRouter.post(
+  '/properties',
+  authenticate,
+  authorize(RoleType.BUSINESS_OWNER, RoleType.ADMIN),
+  validate(createPropertySchema),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const biz = await prisma.business.findUnique({ where: { id: req.body.businessId } });
+      if (!biz) throw NotFoundError('Business not found');
+      const isAdmin = req.user!.primaryRole === RoleType.ADMIN || req.user!.roles.includes(RoleType.ADMIN);
+      if (!isAdmin && biz.ownerId !== req.user!.sub) {
+        throw ForbiddenError('You can only add properties to your own business');
+      }
+
+      const uniqueSlug = `${slugify(req.body.title)}-${Date.now().toString(36).slice(-4)}`;
+      const created = await prisma.property.create({
+        data: {
+          businessId: biz.id,
+          neighbourhoodId: req.body.neighbourhoodId,
+          title: req.body.title,
+          slug: uniqueSlug,
+          listingType: req.body.listingType,
+          description: req.body.description,
+          address: req.body.address,
+          amenities: req.body.amenities,
+          isDemo: false,
+          accommodationListings: {
+            create: [
+              {
+                unitName: req.body.unitName,
+                pricePerPeriod: req.body.pricePerPeriod,
+                periodUnit: req.body.periodUnit,
+                currency: req.body.currency,
+                maxGuests: req.body.maxGuests,
+              },
+            ],
+          },
+        },
+        include: { accommodationListings: true },
+      });
+
+      res.status(201).json({ success: true, data: created });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const createRestaurantMenuSchema = z.object({
+  body: z.object({
+    businessId: z.string().uuid(),
+    cuisineTypes: z.array(z.string().trim().min(1)).default(['South Sudanese']),
+    deliveryFee: z.coerce.number().min(0).default(0),
+    dishName: z.string().trim().min(2).max(120),
+    dishCategory: z.string().trim().min(2).max(60).default('Mains'),
+    dishDescription: z.string().trim().max(500).optional(),
+    dishPrice: z.coerce.number().positive(),
+    currency: z.nativeEnum(CurrencyCode).default(CurrencyCode.SSP),
+  }),
+});
+
+/**
+ * POST /api/v1/providers/restaurants/menu-item
+ * Creates or attaches to a business's Restaurant record and adds a real Menu dish to /food.
+ */
+providersRouter.post(
+  '/restaurants/menu-item',
+  authenticate,
+  authorize(RoleType.BUSINESS_OWNER, RoleType.ADMIN),
+  validate(createRestaurantMenuSchema),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const biz = await prisma.business.findUnique({ where: { id: req.body.businessId } });
+      if (!biz) throw NotFoundError('Business not found');
+      const isAdmin = req.user!.primaryRole === RoleType.ADMIN || req.user!.roles.includes(RoleType.ADMIN);
+      if (!isAdmin && biz.ownerId !== req.user!.sub) {
+        throw ForbiddenError('You can only add menu items to your own business');
+      }
+
+      let restaurant = await prisma.restaurant.findFirst({ where: { businessId: biz.id } });
+      if (!restaurant) {
+        restaurant = await prisma.restaurant.create({
+          data: {
+            businessId: biz.id,
+            cuisineTypes: req.body.cuisineTypes,
+            deliveryFee: req.body.deliveryFee,
+            currency: req.body.currency,
+            isOpen: true,
+            isDemo: false,
+          },
+        });
+      }
+
+      const menuItem = await prisma.menu.create({
+        data: {
+          restaurantId: restaurant.id,
+          name: req.body.dishName,
+          category: req.body.dishCategory,
+          description: req.body.dishDescription,
+          price: req.body.dishPrice,
+          currency: req.body.currency,
+        },
+      });
+
+      res.status(201).json({ success: true, data: { restaurant, menuItem } });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const registerDriverVehicleSchema = z.object({
+  body: z.object({
+    licenseNumber: z.string().trim().min(3).max(60),
+    transportType: z.nativeEnum(TransportType),
+    make: z.string().trim().min(2).max(60),
+    model: z.string().trim().min(1).max(60),
+    plateNumber: z.string().trim().min(3).max(30),
+    capacity: z.coerce.number().int().min(1).max(50).default(4),
+  }),
+});
+
+/**
+ * POST /api/v1/providers/driver-vehicle
+ * Registers the authenticated user as a real Juba driver + vehicle visible on /transport.
+ */
+providersRouter.post(
+  '/driver-vehicle',
+  authenticate,
+  authorize(RoleType.SERVICE_PROVIDER, RoleType.BUSINESS_OWNER, RoleType.ADMIN),
+  validate(registerDriverVehicleSchema),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const driver = await prisma.driver.upsert({
+        where: { userId: req.user!.sub },
+        update: { licenseNumber: req.body.licenseNumber, isAvailable: true, isDemo: false },
+        create: {
+          userId: req.user!.sub,
+          licenseNumber: req.body.licenseNumber,
+          isAvailable: true,
+          isDemo: false,
+        },
+      });
+
+      const vehicle = await prisma.vehicle.create({
+        data: {
+          driverId: driver.id,
+          transportType: req.body.transportType,
+          make: req.body.make,
+          model: req.body.model,
+          plateNumber: req.body.plateNumber,
+          capacity: req.body.capacity,
+        },
+      });
+
+      res.status(201).json({ success: true, data: { driver, vehicle } });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ============================================================================
+// BUSINESS STAFF MANAGEMENT & PROVIDER PERFORMANCE ANALYTICS
+// ============================================================================
+
+const addStaffSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email().toLowerCase(),
+    title: z.string().trim().min(2).max(80),
+  }),
+});
+
+/**
+ * GET /api/v1/providers/me/analytics
+ * Business & provider bookings, sales revenue, average ratings, and customer reviews awaiting replies.
+ */
+providersRouter.get(
+  '/me/analytics',
+  authenticate,
+  authorize(RoleType.BUSINESS_OWNER, RoleType.SERVICE_PROVIDER, RoleType.ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const [businesses, provider] = await Promise.all([
+        prisma.business.findMany({
+          where: { ownerId: req.user!.sub },
+          select: { id: true, name: true, averageRating: true, reviewCount: true },
+        }),
+        prisma.serviceProvider.findUnique({
+          where: { userId: req.user!.sub },
+          select: { id: true, profession: true, completedJobsCount: true, averageRating: true },
+        }),
+      ]);
+
+      const bizIds = businesses.map((b) => b.id);
+      const bookingFilter = {
+        OR: [
+          ...(bizIds.length > 0 ? [{ businessId: { in: bizIds } }] : []),
+          ...(provider ? [{ providerId: provider.id }] : []),
+        ],
+      };
+
+      const [bookings, reviews, staff] = await Promise.all([
+        bookingFilter.OR.length > 0
+          ? prisma.booking.findMany({
+              where: bookingFilter,
+              select: { status: true, totalAmount: true, currency: true },
+            })
+          : Promise.resolve([]),
+        bookingFilter.OR.length > 0
+          ? prisma.review.findMany({
+              where: {
+                isVisible: true,
+                OR: [
+                  ...(bizIds.length > 0 ? [{ businessId: { in: bizIds } }] : []),
+                  ...(provider ? [{ providerId: provider.id }] : []),
+                ],
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 20,
+              include: {
+                user: { select: { email: true, profile: { select: { displayName: true } } } },
+                business: { select: { name: true } },
+                service: { select: { title: true } },
+              },
+            })
+          : Promise.resolve([]),
+        bizIds.length > 0
+          ? prisma.businessStaff.findMany({
+              where: { businessId: { in: bizIds }, isActive: true },
+              include: {
+                business: { select: { id: true, name: true } },
+                user: { select: { id: true, email: true, profile: { select: { displayName: true } } } },
+              },
+              orderBy: { createdAt: 'desc' },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      let revenueSsp = 0;
+      let revenueUsd = 0;
+      let pendingBookings = 0;
+      let completedBookings = 0;
+
+      for (const b of bookings) {
+        if (b.status === 'PENDING') pendingBookings++;
+        if (b.status === 'COMPLETED' || b.status === 'CONFIRMED') {
+          if (b.status === 'COMPLETED') completedBookings++;
+          if (b.currency === 'USD') revenueUsd += Number(b.totalAmount || 0);
+          else revenueSsp += Number(b.totalAmount || 0);
+        }
+      }
+
+      res.json({
+        success: true,
+        data: {
+          metrics: {
+            totalBookings: bookings.length,
+            pendingBookings,
+            completedBookings,
+            revenueSsp,
+            revenueUsd,
+            reviewCount: reviews.length,
+            staffCount: staff.length,
+          },
+          reviews,
+          staff,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/providers/businesses/:id/staff
+ * Adds an existing JubaConnect user as staff on the owner's business.
+ */
+providersRouter.post(
+  '/businesses/:id/staff',
+  authenticate,
+  authorize(RoleType.BUSINESS_OWNER, RoleType.ADMIN),
+  validate(addStaffSchema),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const businessId = String(req.params.id);
+      const biz = await prisma.business.findUnique({ where: { id: businessId } });
+      if (!biz) throw NotFoundError('Business not found');
+
+      const isAdmin = req.user!.primaryRole === RoleType.ADMIN || req.user!.roles.includes(RoleType.ADMIN);
+      if (!isAdmin && biz.ownerId !== req.user!.sub) {
+        throw ForbiddenError('Only the business owner or admin can manage staff');
+      }
+
+      const staffUser = await prisma.user.findUnique({ where: { email: req.body.email } });
+      if (!staffUser) {
+        throw NotFoundError(`No JubaConnect user found with email ${req.body.email}. Ask them to register first.`);
+      }
+
+      const staff = await prisma.businessStaff.upsert({
+        where: { businessId_userId: { businessId, userId: staffUser.id } },
+        update: { title: req.body.title, isActive: true },
+        create: { businessId, userId: staffUser.id, title: req.body.title, isActive: true },
+        include: {
+          business: { select: { id: true, name: true } },
+          user: { select: { id: true, email: true, profile: { select: { displayName: true } } } },
+        },
+      });
+
+      res.status(201).json({ success: true, data: staff });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * DELETE /api/v1/providers/businesses/:id/staff/:staffId
+ */
+providersRouter.delete(
+  '/businesses/:id/staff/:staffId',
+  authenticate,
+  authorize(RoleType.BUSINESS_OWNER, RoleType.ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const businessId = String(req.params.id);
+      const staffId = String(req.params.staffId);
+      const biz = await prisma.business.findUnique({ where: { id: businessId } });
+      if (!biz) throw NotFoundError('Business not found');
+
+      const isAdmin = req.user!.primaryRole === RoleType.ADMIN || req.user!.roles.includes(RoleType.ADMIN);
+      if (!isAdmin && biz.ownerId !== req.user!.sub) {
+        throw ForbiddenError('Only the business owner or admin can remove staff');
+      }
+
+      await prisma.businessStaff.delete({ where: { id: staffId } });
+      res.json({ success: true, data: { removed: true } });
     } catch (error) {
       next(error);
     }

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, MessageSquare, Receipt, Send, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { API_BASE_URL, apiFetch, getStoredTokens } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { formatPrice } from '@/lib/cn';
@@ -72,7 +72,17 @@ export default function MessagesInboxPage() {
       router.replace('/auth/login');
       return;
     }
-    if (user) loadAll();
+    if (!user) return;
+    loadAll();
+
+    const { accessToken } = getStoredTokens();
+    if (!accessToken || typeof EventSource === 'undefined') return;
+    const stream = new EventSource(
+      `${API_BASE_URL}/communications/stream?token=${encodeURIComponent(accessToken)}`
+    );
+    stream.addEventListener('message:new', () => loadAll());
+    stream.addEventListener('notification:new', () => loadAll());
+    return () => stream.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, loading]);
 

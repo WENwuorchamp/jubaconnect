@@ -53,7 +53,7 @@ export async function sendEmail(input: SendMailInput): Promise<{ sent: boolean; 
   const user = env.SMTP_USER?.trim();
   const pass = env.SMTP_PASS?.replace(/\s+/g, '').trim();
 
-  if (!host || !user || !pass) {
+  if (env.NODE_ENV === 'test' || !host || !user || !pass) {
     if (env.NODE_ENV !== 'test') {
       console.info(`[JubaConnect Email Fallback] To: ${input.to} | Subject: ${input.subject}\n${input.text}`);
     }
@@ -125,6 +125,7 @@ export async function sendEmail(input: SendMailInput): Promise<{ sent: boolean; 
     return { sent: true, mode: 'smtp' };
   } catch (error) {
     console.error('[JubaConnect SMTP Error] Falling back to console log:', error);
+    console.info(`[JubaConnect Email Fallback] To: ${input.to} | Subject: ${input.subject}\n${input.text}`);
     return { sent: false, mode: 'console' };
   }
 }

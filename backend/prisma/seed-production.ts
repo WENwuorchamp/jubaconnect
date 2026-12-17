@@ -118,11 +118,16 @@ async function main() {
     });
   }
 
-  // 5. Real Super Admin Account (from env vars)
+  // 5. Real Super Admin Account (from env vars — creates or promotes existing account)
   const passwordHash = await bcrypt.hash(adminPassword, 12);
-  await prisma.user.upsert({
+  const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
-    update: {},
+    update: {
+      passwordHash,
+      primaryRole: RoleType.ADMIN,
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
+    },
     create: {
       email: adminEmail,
       passwordHash,
@@ -139,6 +144,12 @@ async function main() {
         },
       },
     },
+  });
+
+  await prisma.userRole.upsert({
+    where: { userId_role: { userId: adminUser.id, role: RoleType.ADMIN } },
+    update: {},
+    create: { userId: adminUser.id, role: RoleType.ADMIN },
   });
 
   console.log('✅ Clean production foundation ready!');

@@ -26,8 +26,10 @@ const envSchema = z.object({
   MAPS_PROVIDER: z.enum(['openstreetmap', 'google']).default('openstreetmap'),
   GOOGLE_MAPS_API_KEY: z.string().optional(),
   STORAGE_PROVIDER: z.enum(['local', 'cloudinary', 's3']).default('local'),
+  CLOUDINARY_URL: z.string().optional(),
   AI_PROVIDER: z.enum(['local_db', 'openai', 'gemini']).default('local_db'),
   AI_API_KEY: z.string().optional(),
+  AI_MODEL: z.string().optional(),
   PAYMENT_PROVIDERS_ENABLED: z.string().default('CASH,BANK_TRANSFER'),
 });
 

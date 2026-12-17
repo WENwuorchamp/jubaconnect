@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { AdminOperationsPanel } from '@/components/admin/AdminOperationsPanel';
 
 interface CityReportItem {
   id: string;
@@ -69,6 +70,24 @@ interface AdminVerificationItem {
   provider?: { profession: string } | null;
 }
 
+interface SystemStatusData {
+  integrations: {
+    googleOAuthConfigured: boolean;
+    googleCallbackUrl: string;
+    gmailSmtpConfigured: boolean;
+    mapsProvider: string;
+    storageProvider: string;
+    paymentMethods: string[];
+  };
+  dataCounts: {
+    realServices: number;
+    demoServices: number;
+    realBusinesses: number;
+    demoBusinesses: number;
+    verifiedEmergency: number;
+  };
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading, logout } = useAuth();
@@ -76,8 +95,26 @@ export default function DashboardPage() {
   const [reports, setReports] = useState<CityReportItem[]>([]);
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [adminData, setAdminData] = useState<AdminOverviewData | null>(null);
+  const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
   const [verifications, setVerifications] = useState<AdminVerificationItem[]>([]);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+
+  // Admin Real-Data Forms (replace placeholders without code!)
+  const [emName, setEmName] = useState('');
+  const [emCat, setEmCat] = useState('Police');
+  const [emPhone, setEmPhone] = useState('');
+  const [emAddr, setEmAddr] = useState('');
+
+  const [annTitle, setAnnTitle] = useState('');
+  const [annCat, setAnnCat] = useState('City Notice');
+  const [annBody, setAnnBody] = useState('');
+
+  const [evTitle, setEvTitle] = useState('');
+  const [evCat, setEvCat] = useState('Community');
+  const [evVenue, setEvVenue] = useState('');
+  const [evDate, setEvDate] = useState(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16));
+  const [evPrice, setEvPrice] = useState('0');
+  const [adminPublishMsg, setAdminPublishMsg] = useState<string | null>(null);
 
   // City Report form state
   const [reportCategory, setReportCategory] = useState('DAMAGED_ROAD');
@@ -105,9 +142,72 @@ export default function DashboardPage() {
 
     if (user.primaryRole === 'ADMIN' || user.roles.includes('ADMIN')) {
       apiFetch<AdminOverviewData>('/admin/overview').then(setAdminData).catch(() => {});
+      apiFetch<SystemStatusData>('/admin/system-status').then(setSystemStatus).catch(() => {});
       apiFetch<AdminVerificationItem[]>('/admin/verifications').then(setVerifications).catch(() => {});
     }
   }, [user]);
+
+  const handlePublishEmergency = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminPublishMsg(null);
+    try {
+      await apiFetch('/admin/emergency', {
+        method: 'POST',
+        body: JSON.stringify({
+          serviceName: emName,
+          category: emCat,
+          phoneNumber: emPhone,
+          address: emAddr || undefined,
+        }),
+      });
+      setEmName('');
+      setEmPhone('');
+      setEmAddr('');
+      setAdminPublishMsg('Real verified emergency hotline published to /emergency!');
+    } catch (err) {
+      setAdminPublishMsg(err instanceof Error ? err.message : 'Failed to publish emergency contact');
+    }
+  };
+
+  const handlePublishAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminPublishMsg(null);
+    try {
+      await apiFetch('/admin/announcements', {
+        method: 'POST',
+        body: JSON.stringify({ title: annTitle, category: annCat, body: annBody }),
+      });
+      setAnnTitle('');
+      setAnnBody('');
+      setAdminPublishMsg('Real Juba City announcement published to the Homepage!');
+    } catch (err) {
+      setAdminPublishMsg(err instanceof Error ? err.message : 'Failed to publish announcement');
+    }
+  };
+
+  const handlePublishEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminPublishMsg(null);
+    try {
+      await apiFetch('/admin/events', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: evTitle,
+          category: evCat,
+          description: `${evTitle} at ${evVenue}, Juba.`,
+          venueName: evVenue,
+          venueAddress: `${evVenue}, Juba, South Sudan`,
+          startAt: new Date(evDate).toISOString(),
+          ticketPrice: Number(evPrice) || 0,
+        }),
+      });
+      setEvTitle('');
+      setEvVenue('');
+      setAdminPublishMsg('Real Juba event published to /events!');
+    } catch (err) {
+      setAdminPublishMsg(err instanceof Error ? err.message : 'Failed to publish event');
+    }
+  };
 
   const handleReviewVerification = async (id: string, decision: 'VERIFIED' | 'REJECTED') => {
     setReviewMsg(null);
@@ -354,6 +454,169 @@ export default function DashboardPage() {
             </div>
           </div>
 
+          {/* System & Gmail Authentication Readiness Panel */}
+          {systemStatus && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <h3 className="text-sm font-bold text-slate-900">
+                Live Production &amp; Gmail Authentication Status
+              </h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-600">Google Sign-In (Gmail OAuth)</p>
+                  <div className="mt-1">
+                    <Badge variant={systemStatus.integrations.googleOAuthConfigured ? 'success' : 'savanna'}>
+                      {systemStatus.integrations.googleOAuthConfigured ? 'Connected & Active' : 'Needs Client ID & Secret'}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-600">Gmail SMTP Emails</p>
+                  <div className="mt-1">
+                    <Badge variant={systemStatus.integrations.gmailSmtpConfigured ? 'success' : 'savanna'}>
+                      {systemStatus.integrations.gmailSmtpConfigured ? 'SMTP Active' : 'Console Fallback Mode'}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-600">Real vs Demo Businesses</p>
+                  <p className="mt-1 font-bold text-nile-800">
+                    {systemStatus.dataCounts.realBusinesses} Real • {systemStatus.dataCounts.demoBusinesses} Demo
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-600">Verified Emergency Hotlines</p>
+                  <p className="mt-1 font-bold text-nile-800">
+                    {systemStatus.dataCounts.verifiedEmergency} Verified
+                  </p>
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Google OAuth Callback URL: <code className="font-semibold">{systemStatus.integrations.googleCallbackUrl}</code>
+              </p>
+            </div>
+          )}
+
+          {/* Replace Civic Placeholders with Real Juba Data */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Publish Real Civic Data (Replace Placeholders Directly)
+              </h3>
+              {adminPublishMsg && (
+                <span className="text-xs font-semibold text-emerald-700">{adminPublishMsg}</span>
+              )}
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-3">
+              {/* Real Emergency Contact */}
+              <form onSubmit={handlePublishEmergency} className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs">
+                <p className="font-bold text-emergency-700">1. Add Verified Emergency Hotline</p>
+                <input
+                  required
+                  value={emName}
+                  onChange={(e) => setEmName(e.target.value)}
+                  placeholder="Service name (e.g., Juba Police Hotline)"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={emCat}
+                    onChange={(e) => setEmCat(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                  >
+                    <option value="Police">Police</option>
+                    <option value="Ambulance">Ambulance</option>
+                    <option value="Fire">Fire</option>
+                    <option value="Hospital">Hospital</option>
+                  </select>
+                  <input
+                    required
+                    value={emPhone}
+                    onChange={(e) => setEmPhone(e.target.value)}
+                    placeholder="Verified phone"
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <input
+                  value={emAddr}
+                  onChange={(e) => setEmAddr(e.target.value)}
+                  placeholder="Address (optional)"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <Button type="submit" size="sm" variant="danger" className="w-full">
+                  Verify &amp; Publish Hotline
+                </Button>
+              </form>
+
+              {/* Real City Announcement */}
+              <form onSubmit={handlePublishAnnouncement} className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs">
+                <p className="font-bold text-nile-800">2. Publish Real City Announcement</p>
+                <input
+                  required
+                  value={annTitle}
+                  onChange={(e) => setAnnTitle(e.target.value)}
+                  placeholder="Announcement title"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <input
+                  value={annCat}
+                  onChange={(e) => setAnnCat(e.target.value)}
+                  placeholder="Category (e.g., Infrastructure, Health)"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <textarea
+                  required
+                  rows={2}
+                  value={annBody}
+                  onChange={(e) => setAnnBody(e.target.value)}
+                  placeholder="Official announcement details..."
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <Button type="submit" size="sm" className="w-full">
+                  Publish Announcement
+                </Button>
+              </form>
+
+              {/* Real Juba Event */}
+              <form onSubmit={handlePublishEvent} className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs">
+                <p className="font-bold text-savanna-700">3. Publish Real Juba Event</p>
+                <input
+                  required
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  placeholder="Event title"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    value={evVenue}
+                    onChange={(e) => setEvVenue(e.target.value)}
+                    placeholder="Venue name"
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                  <input
+                    type="number"
+                    value={evPrice}
+                    onChange={(e) => setEvPrice(e.target.value)}
+                    placeholder="Ticket SSP (0=Free)"
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <input
+                  required
+                  type="datetime-local"
+                  value={evDate}
+                  onChange={(e) => setEvDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <Button type="submit" size="sm" variant="secondary" className="w-full">
+                  Publish Event
+                </Button>
+              </form>
+            </div>
+          </div>
+
           {/* Admin Verification Approval Queue (Phase 2) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
@@ -555,6 +818,9 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Phase 6 Admin Governance & Moderation Suite */}
+      {isAdmin && <AdminOperationsPanel />}
     </div>
   );
 }
